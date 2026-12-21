@@ -1,4 +1,3 @@
-JavaScript
 
 (() => {
   "use strict";
@@ -41,9 +40,7 @@ JavaScript
     }
 
     body.gt-modern main { padding-top: 20px; }
-
     .gt-category-panel { margin: 22px 0 28px; }
-
     .gt-own-heading { margin-bottom: 16px; }
 
     .gt-category-grid {
@@ -458,8 +455,6 @@ JavaScript
     });
   });
 
-  /* Música ambiente gerada localmente pelo navegador. */
-
   async function startMusic() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -513,8 +508,6 @@ JavaScript
       masterGain.gain.value = Number(event.target.value);
     }
   });
-
-  /* Atualiza a lista quando o aplicativo recebe novas notícias. */
 
   const observer = new MutationObserver(() => {
     if (!selected || view.hidden || updateQueued) return;

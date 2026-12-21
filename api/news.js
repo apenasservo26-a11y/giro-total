@@ -2,117 +2,133 @@
 const Parser = require("rss-parser");
 
 const parser = new Parser({
-  timeout: 12000,
+  timeout: 10000,
   headers: {
-    "User-Agent": "GIRO-TOTAL/1.0 (news aggregator)"
+    "User-Agent": "GIRO-TOTAL/1.0"
   }
 });
 
-const cityQueries = {
-  "Itaboraí": "Itaboraí notícias",
-  "São Gonçalo": "\"São Gonçalo\" RJ notícias",
-  "Maricá": "Maricá RJ notícias",
-  "Niterói": "Niterói notícias",
-  "Rio de Janeiro": "Rio de Janeiro RJ notícias",
-  "Timóteo": "Timóteo MG notícias",
-  "Coronel Fabriciano": "\"Coronel Fabriciano\" notícias",
-  "Ipatinga": "Ipatinga MG notícias",
-  "Belo Horizonte": "Belo Horizonte notícias",
-  "Sintra": "Sintra Portugal notícias",
-  "Mogi das Cruzes": "\"Mogi das Cruzes\" notícias",
-  "Guarujá": "Guarujá SP notícias"
-};
-
 const categoryTerms = {
-  "Polícia": "polícia segurança ocorrência",
-  "Política": "política governo prefeitura",
-  "Economia": "economia negócios emprego",
-  "Saúde": "saúde hospitais",
+  "Polícia": "polícia segurança criminalidade ocorrência",
+  "Política": "política governo eleições prefeitura",
+  "Economia": "economia negócios emprego inflação",
+  "Saúde": "saúde hospitais medicina",
   "Educação": "educação escolas universidades",
-  "Esportes": "esportes futebol",
-  "Entretenimento": "entretenimento famosos cultura",
-  "Tecnologia": "tecnologia ciência",
-  "Trânsito": "trânsito transporte",
-  "Clima": "clima previsão do tempo",
-  "Justiça": "justiça tribunais",
-  "Meio ambiente": "meio ambiente"
+  "Esportes": "esportes futebol competições",
+  "Entretenimento": "entretenimento cultura televisão música",
+  "Tecnologia": "tecnologia ciência inteligência artificial",
+  "Trânsito": "trânsito transporte rodovias",
+  "Clima": "clima previsão do tempo meteorologia",
+  "Justiça": "justiça tribunais decisões judiciais",
+  "Meio ambiente": "meio ambiente natureza sustentabilidade",
+  "Religião": "religião igrejas fé espiritualidade religiões",
+  "Teorias da conspiração": "teorias da conspiração alegações investigação desinformação",
+  "Geral": ""
 };
 
 const baseFeeds = [
   {
     name: "Agência Brasil",
     url: "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml",
-    type: "Agência pública",
     region: "Brasil"
   },
   {
     name: "G1",
     url: "https://g1.globo.com/rss/g1/",
-    type: "Imprensa",
     region: "Brasil"
-  },
-  {
-    name: "G1 Rio de Janeiro",
-    url: "https://g1.globo.com/rss/g1/rj/rio-de-janeiro/",
-    type: "Imprensa",
-    region: "Rio de Janeiro"
   },
   {
     name: "BBC News",
     url: "https://feeds.bbci.co.uk/news/world/rss.xml",
-    type: "Imprensa internacional",
     region: "Mundo"
   },
   {
-    name: "The Guardian - World",
+    name: "The Guardian",
     url: "https://www.theguardian.com/world/rss",
-    type: "Imprensa internacional",
     region: "Mundo"
   },
   {
     name: "Al Jazeera",
     url: "https://www.aljazeera.com/xml/rss/all.xml",
-    type: "Imprensa internacional",
     region: "Mundo"
   }
 ];
 
-function googleNews(query) {
-  return "https://news.google.com/rss/search?q=" +
-    encodeURIComponent(query) +
-    "&hl=pt-BR&gl=BR&ceid=BR:pt-419";
+function value(input) {
+  if (Array.isArray(input)) return String(input[0] || "").trim();
+  return String(input || "").trim();
 }
 
-function clean(s = "") {
-  return String(s)
+function googleNews(query) {
+  return (
+    "https://news.google.com/rss/search?q=" +
+    encodeURIComponent(query) +
+    "&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+  );
+}
+
+function clean(input = "") {
+  return String(input)
     .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-function classify(item, source) {
-  const hay = (
+function classify(item) {
+  const text = (
     (item.title || "") + " " +
     (item.contentSnippet || "") + " " +
-    source.name
+    (item.content || "")
   ).toLowerCase();
 
-  const terms = Object.entries(categoryTerms);
+  let bestCategory = "Geral";
+  let bestScore = 0;
 
-  const found = terms.find(([cat, words]) =>
-    words.split(" ").some(w => hay.includes(w))
-  );
+  for (const [category, terms] of Object.entries(categoryTerms)) {
+    if (!terms) continue;
 
-  return found ? found[0] : "Geral";
+    const words = terms.split(" ");
+    const score = words.reduce((total, word) => {
+      return total + (text.includes(word.toLowerCase()) ? 1 : 0);
+    }, 0);
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestCategory = category;
+    }
+  }
+
+  return bestCategory;
+}
+
+function makeGeoQuery(params) {
+  const parts = [];
+
+  if (params.country && params.country !== "Todos os países") {
+    parts.push(params.country);
+  }
+
+  if (params.state && params.state !== "Todos os estados e DF") {
+    parts.push(params.state);
+  }
+
+  if (params.capital && params.capital !== "Todas as capitais / cidades") {
+    parts.push(params.capital);
+  }
+
+  if (params.city && params.city !== "Todas as cidades") {
+    parts.push(params.city);
+  }
+
+  return parts.join(" ");
 }
 
 module.exports = async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  res.setHeader(
-    "Cache-Control",
-    "s-maxage=180, stale-while-revalidate=300"
-  );
+  res.setHeader("Cache-Control", "s-maxage=180, stale-while-revalidate=300");
 
   if (req.method === "OPTIONS") {
     return res.status(204).end();
@@ -124,125 +140,152 @@ module.exports = async (req, res) => {
     });
   }
 
-  const city = req.query.city || "Todas as cidades";
-  const category = req.query.category || "Todas";
-  const q = (req.query.q || "").toString().slice(0, 120);
+  try {
+    const country = value(req.query.country) || "Todos os países";
+    const state = value(req.query.state) || "Todos os estados e DF";
+    const capital = value(req.query.capital) || "Todas as capitais / cidades";
+    const city = value(req.query.city) || "Todas as cidades";
+    const category = value(req.query.category) || "Todas";
+    const q = value(req.query.q).slice(0, 120);
 
-  const feeds = [...baseFeeds];
-
-  if (cityQueries[city]) {
-    feeds.unshift({
-      name: "Google Notícias — " + city,
-      url: googleNews(cityQueries[city]),
-      type: "Agregador de manchetes",
-      region: city
+    const geoQuery = makeGeoQuery({
+      country,
+      state,
+      capital,
+      city
     });
-  } else if (city === "Todas as cidades") {
-    Object.entries(cityQueries).forEach(([name, query]) => {
+
+    const categoryQuery =
+      category !== "Todas"
+        ? categoryTerms[category] || category
+        : "";
+
+    const searchParts = [
+      geoQuery,
+      categoryQuery,
+      q
+    ].filter(Boolean);
+
+    const feeds = [];
+
+    // Pesquisa geográfica, temática e textual.
+    if (searchParts.length) {
       feeds.push({
-        name: "Google Notícias — " + name,
-        url: googleNews(query),
-        type: "Agregador de manchetes",
-        region: name
+        name: "Google Notícias — " + searchParts.join(" "),
+        url: googleNews(searchParts.join(" ")),
+        region: geoQuery || "Mundo",
+        categoryHint: category !== "Todas" ? category : null
       });
-    });
-  }
+    }
 
-  if (category !== "Todas" && categoryTerms[category]) {
-    feeds.unshift({
-      name: "Google Notícias — " + category,
-      url: googleNews(
-        categoryTerms[category] +
-        (cityQueries[city] ? " " + cityQueries[city] : "")
-      ),
-      type: "Agregador de manchetes",
-      region: city
-    });
-  }
+    // Fontes gerais quando não existe filtro específico.
+    if (!geoQuery && category === "Todas" && !q) {
+      feeds.push(...baseFeeds.map(feed => ({
+        ...feed,
+        categoryHint: null
+      })));
+    }
 
-  if (q) {
-    feeds.unshift({
-      name: "Busca — " + q,
-      url: googleNews(
-        q + (cityQueries[city] ? " " + cityQueries[city] : "")
-      ),
-      type: "Agregador de manchetes",
-      region: city
-    });
-  }
+    const uniqueFeeds = [
+      ...new Map(feeds.map(feed => [feed.url, feed])).values()
+    ].slice(0, 10);
 
-  const uniqueFeeds = [
-    ...new Map(feeds.map(f => [f.url, f])).values()
-  ].slice(0, 16);
+    const results = await Promise.allSettled(
+      uniqueFeeds.map(async source => {
+        const feed = await parser.parseURL(source.url);
 
-  const results = await Promise.allSettled(
-    uniqueFeeds.map(async source => {
-      const feed = await parser.parseURL(source.url);
+        return (feed.items || []).slice(0, 40).map(item => {
+          const detectedCategory = classify(item);
 
-      return (feed.items || []).slice(0, 35).map(item => ({
-        id: item.guid || item.link || (source.name + item.title),
-        title: clean(item.title),
-        description: clean(
-          item.contentSnippet ||
-          item.content ||
-          item.summary ||
-          ""
-        ),
-        url: item.link || "",
-        publishedAt: item.isoDate || item.pubDate || null,
-        source: source.name,
-        sourceType: source.type,
-        region: source.region,
-        category: classify(item, source)
-      }));
-    })
-  );
+          return {
+            id: item.guid || item.link || (
+              source.name + (item.title || "")
+            ),
+            title: clean(item.title || ""),
+            description: clean(
+              item.contentSnippet ||
+              item.content ||
+              item.summary ||
+              ""
+            ),
+            url: item.link || "",
+            publishedAt: item.isoDate || item.pubDate || null,
+            source: source.name,
+            sourceType: source.name.includes("Google")
+              ? "Agregador de manchetes"
+              : "Imprensa",
+            region: source.region || "Mundo",
+            category: source.categoryHint || detectedCategory,
+            language: "pt-BR"
+          };
+        });
+      })
+    );
 
-  const articles = results.flatMap(r =>
-    r.status === "fulfilled" ? r.value : []
-  );
+    const articles = results.flatMap(result =>
+      result.status === "fulfilled" ? result.value : []
+    );
 
-  const filtered = articles.filter(a =>
-    (
-      category === "Todas" ||
-      a.category === category ||
-      a.source.includes("Google Notícias")
-    ) &&
-    (
-      !q ||
-      (a.title + " " + a.description)
-        .toLowerCase()
-        .includes(q.toLowerCase())
-    )
-  );
+    const seen = new Set();
 
-  const seen = new Set();
+    const filtered = articles.filter(article => {
+      if (!article.title || !article.url) return false;
 
-  const sorted = filtered
-    .filter(a => {
-      const key = a.title
+      if (
+        category !== "Todas" &&
+        article.category !== category
+      ) {
+        return false;
+      }
+
+      if (q) {
+        const text = (
+          article.title + " " + article.description
+        ).toLowerCase();
+
+        if (!text.includes(q.toLowerCase())) return false;
+      }
+
+      const key = article.title
         .toLowerCase()
         .replace(/[^\p{L}\p{N}]+/gu, "")
-        .slice(0, 90);
+        .slice(0, 100);
 
       if (!key || seen.has(key)) return false;
 
       seen.add(key);
       return true;
-    })
-    .sort((a, b) =>
+    });
+
+    const sorted = filtered.sort((a, b) =>
       new Date(b.publishedAt || 0) -
       new Date(a.publishedAt || 0)
     );
 
-  return res.status(200).json({
-    updatedAt: new Date().toISOString(),
-    city,
-    category,
-    feedsChecked: uniqueFeeds.length,
-    feedsFailed: results.filter(
-      r => r.status === "rejected"
-    ).length,
-    articles: sorted.slice(0, 100)
-  });
+    return res.status(200).json({
+      success: true,
+      updatedAt: new Date().toISOString(),
+      country,
+      state,
+      capital,
+      city,
+      category,
+      search: q,
+      feedsChecked: uniqueFeeds.length,
+      feedsFailed: results.filter(
+        result => result.status === "rejected"
+      ).length,
+      total: sorted.length,
+      articles: sorted.slice(0, 100)
+    });
+
+  } catch (error) {
+    console.error("GIRO TOTAL API:", error);
+
+    return res.status(500).json({
+      success: false,
+      error: "Não foi possível carregar as notícias.",
+      articles: []
+    });
+  }
 };

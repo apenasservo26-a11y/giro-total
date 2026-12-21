@@ -1,11 +1,11 @@
-const CACHE_NAME = "giro-total-v1";
+const CACHE_NAME = "giro-total-v2";
 
 const STATIC_FILES = [
   "./",
   "./index.html",
   "./app.js",
   "./manifest.webmanifest",
-  "./icon.svg"
+  "./icon-512.png"
 ];
 
 self.addEventListener("install", event => {
@@ -45,7 +45,10 @@ self.addEventListener("fetch", event => {
         }
         return response;
       })
-      .catch(() => caches.match(request)
-        .then(cached => cached || caches.match("./index.html")))
+      .catch(() =>
+        caches.match(request).then(cached =>
+          cached || caches.match("./index.html")
+        )
+      )
   );
 });
